@@ -1,0 +1,135 @@
+import asyncio
+from aiogram import Bot, Dispatcher, F
+from aiogram.types import Message, ReplyKeyboardMarkup, KeyboardButton
+from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.context import FSMContext
+
+# 🔐 ВСТАВЬ НОВЫЙ ТОКЕН ОТ BotFather
+TOKEN = "8564184754:AAEx-Kuch_H_zALRsWHHD5eKzBJL9cxTP3I"
+
+# 👤 АДМИНИСТРАТОР
+ADMIN_ID = 7805849445
+
+bot = Bot(token=TOKEN)
+dp = Dispatcher()
+
+# ===== КНОПКИ =====
+menu = ReplyKeyboardMarkup(
+    keyboard=[
+        [KeyboardButton(text="🚕 Заказать такси")],
+        [KeyboardButton(text="ℹ️ Справочная информация")],
+        [KeyboardButton(text="✉️ Связь с администратором")]
+    ],
+    resize_keyboard=True
+)
+
+# ===== СОСТОЯНИЯ =====
+class OrderTaxi(StatesGroup):
+    from_point = State()
+    to_point = State()
+    time = State()
+    passengers = State()
+    phone = State()
+    comment = State()
+
+# ===== СТАРТ =====
+@dp.message(F.text == "/start")
+async def start(message: Message):
+    await message.answer(
+        "🚖 *Такси-межгород Крым + материк*\n\n"
+        "Закажи такси по всем городам Крыма,\n"
+        "на материк и с материка в Крым.",
+        reply_markup=menu,
+        parse_mode="Markdown"
+    )
+
+# ===== СПРАВКА =====
+@dp.message(F.text == "ℹ️ Справочная информация")
+async def info(message: Message):
+    await message.answer(
+        "ℹ️ *Справочная информация*\n\n"
+        "Мы принимаем заказы:\n"
+        "• по всем городам Крыма\n"
+        "• с Крыма на материк\n"
+        "• с материка в Крым\n\n"
+        "Заполните анкету — администратор свяжется с вами и сообщит цену.\n"
+        "После предоплаты мы подберём водителя и отправим вам его данные.",
+        parse_mode="Markdown"
+    )
+
+# ===== ЗАКАЗ ТАКСИ =====
+@dp.message(F.text == "🚕 Заказать такси")
+async def order_start(message: Message, state: FSMContext):
+    await state.set_state(OrderTaxi.from_point)
+    await message.answer("📍 Укажите точку отправления (город, улица, дом):")
+
+@dp.message(OrderTaxi.from_point)
+async def order_from(message: Message, state: FSMContext):
+    await state.update_data(from_point=message.text)
+    await state.set_state(OrderTaxi.to_point)
+    await message.answer("📍 Укажите точку прибытия (город, улица, дом):")
+
+@dp.message(OrderTaxi.to_point)
+async def order_to(message: Message, state: FSMContext):
+    await state.update_data(to_point=message.text)
+    await state.set_state(OrderTaxi.time)
+    await message.answer("⏰ Укажите время отправления:")
+
+@dp.message(OrderTaxi.time)
+async def order_time(message: Message, state: FSMContext):
+    await state.update_data(time=message.text)
+    await state.set_state(OrderTaxi.passengers)
+    await message.answer("👥 Количество пассажиров:")
+
+@dp.message(OrderTaxi.passengers)
+async def order_passengers(message: Message, state: FSMContext):
+    await state.update_data(passengers=message.text)
+    await state.set_state(OrderTaxi.phone)
+    await message.answer("📞 Номер телефона для связи:")
+
+@dp.message(OrderTaxi.phone)
+async def order_phone(message: Message, state: FSMContext):
+    await state.update_data(phone=message.text)
+    await state.set_state(OrderTaxi.comment)
+    await message.answer("💬 Комментарий (дети, животные, багаж). Если нет — напишите «нет»:")
+
+@dp.message(OrderTaxi.comment)
+async def order_finish(message: Message, state: FSMContext):
+    data = await state.get_data()
+    await state.clear()
+
+    text = (
+        "🚕 *Новая заявка*\n\n"
+        f"📍 Откуда: {data['from_point']}\n"
+        f"📍 Куда: {data['to_point']}\n"
+        f"⏰ Время: {data['time']}\n"
+        f"👥 Пассажиры: {data['passengers']}\n"
+        f"📞 Телефон: {data['phone']}\n"
+        f"💬 Комментарий: {message.text}\n\n"
+        f"🆔 Клиент ID: {message.from_user.id}"
+    )
+
+    await bot.send_message(ADMIN_ID, text, parse_mode="Markdown")
+    await message.answer(
+        "✅ Заявка принята!\n"
+        "Администратор скоро свяжется с вами для уточнения стоимости."
+    )
+    # ===== СВЯЗЬ С АДМИНОМ =====
+@dp.message(F.text == "✉️ Связь с администратором")
+async def contact_admin(message: Message):
+    await message.answer("✍️ Напишите сообщение — я передам его администратору.")
+
+@dp.message()
+async def forward_to_admin(message: Message):
+    if message.from_user.id != ADMIN_ID:
+        await bot.send_message(
+            ADMIN_ID,
+            f"💬 Сообщение от клиента {message.from_user.id}:\n\n{message.text}"
+        )
+
+# ===== ЗАПУСК =====
+async def main():
+    await dp.start_polling(bot)
+
+if name == "main":
+    asyncio.run(main())
